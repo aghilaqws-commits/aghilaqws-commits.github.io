@@ -1,0 +1,70 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ماشین حساب مهندسی</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1f3a3d">
+<style>
+:root{--bg:#dfe5e2;--key:#fff;--fn:#c5d3ce;--ink:#132426;--lcd:#b9ccaa;--acc:#e3a21a}
+.dark{--bg:#132426;--key:#274346;--fn:#1d3437;--ink:#eef4f1;--lcd:#9db58c}
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px Vazirmatn,Tahoma,sans-serif;display:flex;flex-direction:column;gap:8px;max-width:480px;margin:auto;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}
+button,select,input{font:inherit;color:var(--ink);background:var(--key);border:0;border-radius:8px;padding:8px;min-width:0}
+button:focus-visible{outline:2px solid var(--acc)}
+nav{display:flex;gap:6px}nav button{flex:1}nav .on{background:var(--acc);color:#132426}
+section{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}[hidden]{display:none!important}
+.lcd{direction:ltr;text-align:right;background:var(--lcd);color:#132426;border-radius:10px;padding:10px;font-family:monospace}
+#ex{font-size:20px;min-height:52px;word-break:break-all}#res{font-size:34px;font-weight:700;overflow-x:auto}
+#keys{direction:ltr;flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:5px}
+#keys button{font-size:18px;padding:2px}.f{background:var(--fn)!important}.eq{background:var(--acc)!important;color:#132426!important}
+li{direction:ltr;list-style:none;padding:10px;background:var(--key);border-radius:8px}ul{padding:0}
+</style></head><body>
+<nav><button data-t="calc" class="on">محاسبه</button><button data-t="conv">تبدیل واحد</button><button data-t="hist">تاریخچه</button><button id="theme" aria-label="تغییر پوسته">◐</button></nav>
+<section id="calc"><div class="lcd"><div id="ex"></div><div id="res">0</div></div><div id="keys"></div></section>
+<section id="conv" hidden><select id="cat"></select><input id="val" type="number" inputmode="decimal" value="1" aria-label="مقدار"><select id="from"></select><select id="to"></select><div class="lcd" id="out"></div></section>
+<section id="hist" hidden><button id="clr">پاک کردن تاریخچه</button><ul id="list"></ul></section>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}};
+let ex="",ans=0,mem=load("mem",0),deg=true,hist=load("hist",[]),done=false;
+const fmt=n=>String(+n.toPrecision(12));
+function calc(s){
+ const t=s.match(/\d*\.?\d+(?:E[+-]?\d+)?|\d+\.|asin|acos|atan|sin|cos|tan|log|ln|Ans|\S/g)||[];let i=0;
+ const fail=m=>{throw Error(m||"عبارت نادرست")};
+ const rad=x=>deg?x*Math.PI/180:x,inv=x=>deg?x*180/Math.PI:x,z=x=>Math.abs(x)<1e-12?0:x;
+ const F={sin:x=>z(Math.sin(rad(x))),cos:x=>z(Math.cos(rad(x))),tan:x=>z(Math.cos(rad(x)))?z(Math.tan(rad(x))):fail("تانژانت تعریف نشده"),asin:x=>inv(Math.asin(x)),acos:x=>inv(Math.acos(x)),atan:x=>inv(Math.atan(x)),log:Math.log10,ln:Math.log,"√":Math.sqrt};
+ const add=()=>{let v=mul();while(t[i]=="+"||t[i]=="−")v=t[i++]=="+"?v+mul():v-mul();return v};
+ const mul=()=>{let v=un();for(;;){const o=t[i];if(o=="×"){i++;v*=un()}else if(o=="÷"){i++;const d=un();if(!d)fail("تقسیم بر صفر ممکن نیست");v/=d}else if(o&&!"+−)^!%".includes(o))v*=un();else return v}};
+ const un=()=>t[i]=="−"?(i++,-un()):pow();
+ const pow=()=>{let v=post();if(t[i]=="^"){i++;v=v**un()}return v};
+ const post=()=>{let v=prim();for(;;){if(t[i]=="%"){i++;v/=100}else if(t[i]=="!"){i++;if(v<0||v>170||!Number.isInteger(v))fail("فاکتوریل فقط عدد صحیح ۰ تا ۱۷۰");let r=1;while(v>1)r*=v--;v=r}else return v}};
+ const prim=()=>{const k=t[i++];if(k==="(") {const v=add();if(t[i]==")")i++;else if(i<t.length)fail();return v}
+  if(k in F&&Object.hasOwn(F,k)){if(t[i]!="(")fail();return F[k](prim())}
+  if(k=="π")return Math.PI;if(k=="e")return Math.E;if(k=="Ans")return ans;
+  const n=Number(k);return Number.isFinite(n)?n:fail()};
+ const v=add();if(i<t.length)fail();if(!Number.isFinite(v))fail("نتیجه تعریف نشده یا خیلی بزرگ است");return v}
+const K="DEG MC MR M+ M− sin cos tan ( ) asin acos atan ^ √ ln log ! π e 7 8 9 ⌫ AC 4 5 6 × ÷ 1 2 3 + − 0 . % Ans =".split(" ");
+for(const k of K){const b=document.createElement("button");b.textContent=k;if(!/^[0-9.]$/.test(k))b.className=k=="="?"eq":"f";b.onclick=()=>press(k,b);$("keys").append(b)}
+const show=m=>$("res").textContent=m;
+function press(k,b){
+ if(k=="DEG"||k=="RAD"){deg=!deg;b.textContent=deg?"DEG":"RAD";return}
+ if(k=="MC"){mem=0;save("mem",0);return}
+ if(k=="M+"||k=="M−"){try{const v=ex?calc(ex):ans;mem+=k=="M+"?v:-v;save("mem",mem);show("M = "+fmt(mem))}catch(e){show(e.message)}return}
+ if(k=="="){if(!ex)return;try{ans=calc(ex);show(fmt(ans));hist=[ex+" = "+fmt(ans),...hist].slice(0,50);save("hist",hist);done=true}catch(e){show(e.message)}return}
+ if(k=="AC"){ex="";show("0")}else if(k=="⌫")ex=ex.replace(/(a?(sin|cos|tan)\($|(log|ln|√)\($|Ans$|.$)/,"");
+ else{if(done)ex=/^[+−×÷^!%]/.test(k)?"Ans":"";
+  if(k=="MR"){const m=fmt(mem).replace(/^-/,"−").replace("e","E");ex+="("+m+")"}
+  else ex+=/^(a?(sin|cos|tan)|ln|log|√)$/.test(k)?k+"(":k}
+ done=false;$("ex").textContent=ex}
+document.onkeydown=e=>{if($("calc").hidden)return;const k={"*":"×","/":"÷","-":"−",Enter:"=",Backspace:"⌫",Escape:"AC"}[e.key]||e.key;if(/^[0-9.+()^!%×÷−=⌫]$|^AC$/.test(k)){e.preventDefault();press(k)}};
+const U={"طول":{"متر":1,"کیلومتر":1000,"سانتی‌متر":.01,"میلی‌متر":.001,"اینچ":.0254,"فوت":.3048,"مایل":1609.344},"جرم":{"کیلوگرم":1,"گرم":.001,"تن":1000,"پوند":.45359237},"فشار":{"پاسکال":1,"کیلوپاسکال":1000,"بار":1e5,"اتمسفر":101325,"psi":6894.757293},"انرژی":{"ژول":1,"کیلوژول":1000,"کالری":4.184,"کیلووات‌ساعت":3.6e6},"دما":{"سلسیوس":0,"فارنهایت":0,"کلوین":0}};
+const opts=(s,o)=>s.replaceChildren(...Object.keys(o).map(k=>new Option(k)));
+function conv(){const c=$("cat").value,a=$("from").value,b=$("to").value,x=parseFloat($("val").value);if(isNaN(x))return $("out").textContent="";let r;
+ if(c=="دما"){const C=a=="سلسیوس"?x:a=="کلوین"?x-273.15:(x-32)/1.8;r=b=="سلسیوس"?C:b=="کلوین"?C+273.15:C*1.8+32}else r=x*U[c][a]/U[c][b];$("out").textContent=fmt(r)}
+opts($("cat"),U);const setCat=()=>{opts($("from"),U[$("cat").value]);opts($("to"),U[$("cat").value]);$("to").selectedIndex=1;conv()};
+$("cat").onchange=setCat;$("val").oninput=$("from").onchange=$("to").onchange=conv;setCat();
+const draw=()=>$("list").replaceChildren(...hist.map(h=>Object.assign(document.createElement("li"),{textContent:h})));
+$("clr").onclick=()=>{hist=[];save("hist",hist);draw()};
+for(const b of document.querySelectorAll("[data-t]"))b.onclick=()=>{for(const x of document.querySelectorAll("[data-t]")){x.classList.toggle("on",x==b);$(x.dataset.t).hidden=x!=b}draw()};
+let dark=load("dark",matchMedia("(prefers-color-scheme:dark)").matches);const theme=()=>document.documentElement.classList.toggle("dark",dark);
+$("theme").onclick=()=>{dark=!dark;save("dark",dark);theme()};theme();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
